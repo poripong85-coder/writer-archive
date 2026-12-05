@@ -74,8 +74,14 @@ function spriteCanvas(name, { swap = null, flip = false } = {}) {
   return c;
 }
 
-export function createVillage(canvas, { onEnter, onSelect, onStarLand, reducedMotion = false } = {}) {
+/**
+ * @param canvas 마을 배경·건물을 그리는 캔버스
+ * @param opts.front (선택) 간판보다 위에 겹쳐 둔 투명 캔버스 — 귤과 빛 조각은 여기에 그려
+ *                   건물이나 간판에 가리지 않는다. 없으면 마을 캔버스 맨 위에 그린다
+ */
+export function createVillage(canvas, { front = null, onEnter, onSelect, onStarLand, reducedMotion = false } = {}) {
   const ctx = canvas.getContext('2d');
+  const fx = front ? front.getContext('2d') : ctx;   // 귤 · 하트 · 빛 조각을 그리는 곳
   let layoutKey = 'wide';
   let L = LAYOUTS.wide;
   let tod = timeOfDay();
@@ -317,21 +323,21 @@ export function createVillage(canvas, { onEnter, onSelect, onStarLand, reducedMo
   }
 
   function drawDrop() {
-    for (const b of burst) ctx.drawImage(get('twinkle'), Math.round(b.x), Math.round(b.y));
+    for (const b of burst) fx.drawImage(get('twinkle'), Math.round(b.x), Math.round(b.y));
     if (!drop) return;
     if (drop.phase === 'fall') {
       const tail = drop.kind === 'sun' ? ['#ffd23f', '#ff9b3e'] : ['#ffd23f', '#fff3b0'];
       drop.trail.forEach((p, i) => {
-        ctx.globalAlpha = (i + 1) / (drop.trail.length + 2);
-        ctx.fillStyle = tail[i % 2];
-        ctx.fillRect(p.x + 3, p.y + 3, 1, 1);
-        ctx.globalAlpha = 1;
+        fx.globalAlpha = (i + 1) / (drop.trail.length + 2);
+        fx.fillStyle = tail[i % 2];
+        fx.fillRect(p.x + 3, p.y + 3, 1, 1);
+        fx.globalAlpha = 1;
       });
     }
     if (drop.phase === 'fade' && drop.t % 2) return; // 깜빡이며 사라짐
     const p = starPos();
     const bob = drop.phase === 'rest' && !reducedMotion && drop.t % 12 >= 6 ? -1 : 0;
-    ctx.drawImage(get(drop.kind === 'sun' ? 'mini-sun' : 'mini-star'), p.x, p.y + bob);
+    fx.drawImage(get(drop.kind === 'sun' ? 'mini-sun' : 'mini-star'), p.x, p.y + bob);
   }
 
   /** 낮이면 해에서 햇살 조각이, 밤이면 말풍선 둘레 별에서 별 조각이 떨어진다 */
@@ -384,24 +390,12 @@ export function createVillage(canvas, { onEnter, onSelect, onStarLand, reducedMo
 
     // 건물 — 뒤(위)에 있는 것부터
     const order = [...PLACES].sort((a, b) => (placeRect(a).y + placeRect(a).h) - (placeRect(b).y + placeRect(b).h));
-    const petBase = pet.y;
-    let petDrawn = false;
-    const drawPet = () => {
-      const name = pet.frame && !pet.pause ? 'pet_b' : (tick % 60 < 3 ? 'pet_blink' : 'pet_a');
-      const hopY = pet.hop ? Math.round(Math.sin((pet.hop / 8) * Math.PI) * 4) : 0;
-      ctx.drawImage(get(name, { flip: pet.dir < 0 }), Math.round(pet.x - 5), Math.round(pet.y - 10 - hopY));
-      for (const h of pet.hearts) ctx.drawImage(get('heart'), Math.round(pet.x - 3), Math.round(pet.y - 18 - (24 - h.t) * 0.6));
-      petDrawn = true;
-      if (drop?.phase !== 'fall') drawDrop();
-    };
     for (const p of order) {
       const r = placeRect(p);
-      if (!petDrawn && petBase < r.y + r.h) drawPet();
       const lift = (hover === p.key || selected === p.key) && !reducedMotion ? (tick % 16 < 8 ? 1 : 0) : 0;
       ctx.drawImage(get(p.sprite, { swap: night ? NIGHT_SWAP : null }), r.x, r.y - lift);
       if (p.key === 'fragments' && tick % 24 < 12) ctx.drawImage(get('sparkle'), r.x + 19, r.y - 2);
     }
-    if (!petDrawn) drawPet();
 
     for (const s of smoke) {
       ctx.globalAlpha = Math.max(0, s.t / 30) * 0.8;
@@ -410,8 +404,6 @@ export function createVillage(canvas, { onEnter, onSelect, onStarLand, reducedMo
       ctx.fillRect(Math.round(s.x), Math.round(s.y), size, size);
       ctx.globalAlpha = 1;
     }
-
-    if (drop?.phase === 'fall') drawDrop();
 
     // 선택 커서 ▼ (다마고치 메뉴처럼)
     if (selected && selected !== SKY_PLACE.key) {
@@ -430,6 +422,14 @@ export function createVillage(canvas, { onEnter, onSelect, onStarLand, reducedMo
       ctx.fillRect(cx - 1, cy + 1, 3, 1);
       ctx.fillRect(cx, cy + 2, 1, 1);
     }
+
+    // 귤은 늘 맨 앞 — 건물·간판·연기에 가리지 않게 (front 캔버스가 있으면 간판보다도 위)
+    if (front) fx.clearRect(0, 0, front.width, front.height);
+    const name = pet.frame && !pet.pause ? 'pet_b' : (tick % 60 < 3 ? 'pet_blink' : 'pet_a');
+    const hopY = pet.hop ? Math.round(Math.sin((pet.hop / 8) * Math.PI) * 4) : 0;
+    fx.drawImage(get(name, { flip: pet.dir < 0 }), Math.round(pet.x - 5), Math.round(pet.y - 10 - hopY));
+    for (const h of pet.hearts) fx.drawImage(get('heart'), Math.round(pet.x - 3), Math.round(pet.y - 18 - (24 - h.t) * 0.6));
+    drawDrop();
   }
 
   function loop(ts) {
@@ -452,6 +452,7 @@ export function createVillage(canvas, { onEnter, onSelect, onStarLand, reducedMo
     L = LAYOUTS[key];
     canvas.width = L.W;
     canvas.height = L.H;
+    if (front) { front.width = L.W; front.height = L.H; }
     if (changed) resetScene();
     draw();
   }

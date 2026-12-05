@@ -12,11 +12,14 @@ export function createHomePage() {
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   const canvas = el('canvas', { class: 'village', role: 'img', 'aria-label': '귤, 별, 연필, 집 모양 건물이 옹기종기 모인 귤껍질 마을과 하늘에 뜬 방명록 말풍선' });
   const signs = el('div', { class: 'signs' });
-  const stage = el('div', { class: 'stage' }, canvas, signs);
+  // 귤이 건물·간판에 가리지 않게 간판보다 위에 겹치는 투명 캔버스 (누르기는 아래로 통과)
+  const front = el('canvas', { class: 'village-front', 'aria-hidden': 'true' });
+  const stage = el('div', { class: 'stage' }, canvas, signs, front);
   const status = el('div', { class: 'lcd px', 'aria-live': 'polite' });
   const picked = el('div', { class: 'lcd-pick px' });
 
   const village = createVillage(canvas, {
+    front,
     reducedMotion: reduced,
     onEnter: (key) => store.go(key),
     onSelect: () => { markSigns(); renderPick(); },
